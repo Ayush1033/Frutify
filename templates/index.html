@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🍏 Fruitify - Fruit Classifier</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="bg-light">
+
+<div class="container py-5">
+    <div class="text-center mb-4">
+        <h1 class="fw-bold">🍎 Fruitify</h1>
+        <p class="lead">Upload a fruit image to classify whether it's fresh or rotten!</p>
+    </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body text-center">
+            <div class="upload-area mb-3" id="uploadArea">
+                <p class="mb-0">Drag & Drop an image or click to upload</p>
+                <input type="file" id="imageInput" accept="image/*">
+            </div>
+            <img id="preview" src="" alt="Image Preview" class="img-fluid rounded mt-3 d-none">
+            <button id="predictBtn" class="btn btn-success mt-3">Analyse</button>
+        </div>
+    </div>
+
+    <div id="result" class="card shadow-sm p-4 d-none">
+        <h5 class="mb-3">Analysis Result:</h5>
+        <p><strong>Analysed Class:</strong> <span id="predictedClass"></span></p>
+        <div id="probabilities"></div>
+    </div>
+    <div id="gradcamCard" class="card shadow-sm p-4 mt-4 d-none text-center">
+    <h5 class="mb-3">Grad-CAM Visualization</h5>
+    <img id="gradcamImg" src="" alt="Grad-CAM" class="img-fluid rounded mb-3">
+    <a id="downloadBtn" href="" class="btn btn-primary" download>Download Grad-CAM</a>
+</div>
+</div>
+
+<script>
+const imageInput = document.getElementById('imageInput');
+const preview = document.getElementById('preview');
+const predictBtn = document.getElementById('predictBtn');
+const resultCard = document.getElementById('result');
+const predictedClass = document.getElementById('predictedClass');
+const probabilitiesDiv = document.getElementById('probabilities');
+const uploadArea = document.getElementById('uploadArea');
+
+// ----------------------------
+// Drag & Drop functionality
+// ----------------------------
+uploadArea.addEventListener('click', () => imageInput.click());
+uploadArea.addEventListener('dragover', e => {
+    e.preventDefault();
+    uploadArea.classList.add('dragover');
+});
+uploadArea.addEventListener('dragleave', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+});
+uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if(file) imageInput.files = e.dataTransfer.files;
+    previewImage(file);
+});
+
+// ----------------------------
+// Show preview on file select
+// ----------------------------
+imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    if(file) previewImage(file);
+});
+
+function previewImage(file){
+    const reader = new FileReader();
+    reader.onload = e => {
+        preview.src = e.target.result;
+        preview.classList.remove('d-none');
+    };
+    reader.readAsDataURL(file);
+}
+
+// ----------------------------
+// Predict button click
+// ----------------------------
+predictBtn.addEventListener('click', async () => {
+    const file = imageInput.files[0];
+    if(!file){
+        alert("Please select an image first!");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('image', file);
+
+    // Clear old results
+    predictedClass.innerText = "";
+    probabilitiesDiv.innerHTML = "";
+    resultCard.classList.remove('d-none');
+
+    // Show temporary message
+    probabilitiesDiv.innerHTML = "Predicting...";
+
+    try {
+        const response = await fetch('/predict', {
+            method: 'POST',
+            body: formData
+        });
+
+        const data = await response.json();
+
+        if(data.error){
+            probabilitiesDiv.innerHTML = "Error: " + data.error;
+            return;
+        }
+
+        // Show prediction
+        predictedClass.innerText = data.predicted_class + " (" + (data.confidence * 100).toFixed(2) + "%)";       
+        probabilitiesDiv.innerHTML = "";
+        
+
+        // ----------------------------
+        // Show Grad-CAM
+        // ----------------------------
+        const oldGrad = document.getElementById('gradcamImage');
+        if(oldGrad) oldGrad.remove();
+
+        const gradcamWrapper = document.createElement('div');
+        gradcamWrapper.className = "mt-3";
+
+        gradcamWrapper.style.display = "flex";
+        gradcamWrapper.style.flexDirection = "column";
+        gradcamWrapper.style.alignItems = "center";
+
+        const gradcamImg = document.createElement('img');
+        gradcamImg.id = 'gradcamImage';
+        gradcamImg.src = data.gradcam_path + "?t=" + new Date().getTime(); // cache buster
+        gradcamImg.className = "img-fluid rounded";
+
+        const downloadLink = document.createElement('a');
+        downloadLink.href = data.gradcam_path;
+        downloadLink.download = "gradcam.png";
+        downloadLink.className = "btn btn-primary mt-2 px-4";
+        downloadLink.innerText = "Download Grad-CAM";
+
+        gradcamWrapper.appendChild(gradcamImg);
+        gradcamWrapper.appendChild(downloadLink);
+
+        probabilitiesDiv.appendChild(gradcamWrapper);
+
+    } catch (err) {
+        probabilitiesDiv.innerHTML = "Error: " + err.message;
+    }
+});
+</script>
+
+</body>
+</html>

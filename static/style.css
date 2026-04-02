@@ -1,0 +1,22 @@
+.upload-area {
+    border: 2px dashed #6c757d;
+    padding: 40px;
+    cursor: pointer;
+    border-radius: 10px;
+    background-color: #f8f9fa;
+    transition: 0.3s;
+}
+
+.upload-area.dragover {
+    background-color: #e2e6ea;
+    border-color: #495057;
+}
+
+#imageInput {
+    display: none;
+}
+
+.progress {
+    height: 20px;
+    border-radius: 10px;
+}
